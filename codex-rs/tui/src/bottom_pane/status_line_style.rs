@@ -39,7 +39,16 @@ impl StatusLineAccent {
             | StatusLineItem::ContextWindowSize
             | StatusLineItem::UsedTokens
             | StatusLineItem::TotalInputTokens
-            | StatusLineItem::TotalOutputTokens => Self::Usage,
+            | StatusLineItem::TotalOutputTokens
+            | StatusLineItem::ContextUsageBar
+            | StatusLineItem::ContextUsagePercent
+            | StatusLineItem::ContextUsedTokens
+            | StatusLineItem::ContextWindowTokens
+            | StatusLineItem::TokenUsageBar
+            | StatusLineItem::TokenUsagePercent
+            | StatusLineItem::TokenUsed
+            | StatusLineItem::TokenLimit
+            | StatusLineItem::UsageBars => Self::Usage,
             StatusLineItem::FiveHourLimit | StatusLineItem::WeeklyLimit => Self::Limit,
             StatusLineItem::CodexVersion | StatusLineItem::SessionId => Self::Metadata,
             StatusLineItem::FastMode => Self::Mode,

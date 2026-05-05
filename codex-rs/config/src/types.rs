@@ -632,6 +632,12 @@ pub struct Tui {
     ///
     /// When set, the TUI renders the selected items as the status line.
     /// When unset, the TUI defaults to: `model-with-reasoning` and `current-dir`.
+    ///
+    /// Usage-related identifiers include `context-usage-bar`,
+    /// `context-usage-percent`, `context-used-tokens`, `context-window-tokens`,
+    /// `token-usage-bar`, `token-usage-percent`, `token-used`, `token-limit`,
+    /// and `usage-bars`. Token usage limits are shown only when an active
+    /// thread goal exposes a token budget.
     #[serde(default)]
     pub status_line: Option<Vec<String>>,
 

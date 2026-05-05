@@ -23,6 +23,10 @@ impl GoalStatusState {
         self.goal.status == AppThreadGoalStatus::Active
     }
 
+    pub(super) fn token_usage(&self) -> (i64, Option<i64>) {
+        (self.goal.tokens_used, self.goal.token_budget)
+    }
+
     pub(super) fn indicator(
         &self,
         now: Instant,

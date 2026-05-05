@@ -6,10 +6,31 @@
 use super::*;
 use crate::bottom_pane::status_line_from_segments;
 use crate::status::format_tokens_compact;
+use codex_protocol::num_format::format_with_separators;
 
 /// Items shown in the terminal title when the user has not configured a
 /// custom selection. Intentionally minimal: activity indicator + project name.
 pub(super) const DEFAULT_TERMINAL_TITLE_ITEMS: [&str; 2] = ["activity", "project-name"];
+
+const USAGE_BAR_WIDTH: i64 = 10;
+const USAGE_BARS_NARROW_WIDTH: usize = 80;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct UsageValues {
+    used: Option<i64>,
+    limit: Option<i64>,
+}
+
+impl UsageValues {
+    fn percent(self) -> Option<i64> {
+        let used = self.used?;
+        let limit = self.limit?;
+        if used < 0 || limit <= 0 {
+            return None;
+        }
+        Some((((used as f64 / limit as f64) * 100.0).round() as i64).clamp(0, 100))
+    }
+}
 
 /// Braille-pattern dot-spinner frames for the terminal title animation.
 pub(super) const TERMINAL_TITLE_SPINNER_FRAMES: [&str; 10] =
@@ -556,6 +577,39 @@ impl ChatWidget {
                 "{} out",
                 format_tokens_compact(self.status_line_total_usage().output_tokens)
             )),
+            StatusLineItem::ContextUsageBar => Some(Self::format_usage_bar(
+                "Ctx",
+                self.status_line_context_usage_values(),
+            )),
+            StatusLineItem::ContextUsagePercent => Some(Self::format_usage_percent(
+                "Ctx",
+                self.status_line_context_usage_values(),
+            )),
+            StatusLineItem::ContextUsedTokens => Some(format!(
+                "Ctx used {}",
+                Self::format_optional_tokens_wide(self.status_line_context_usage_values().used)
+            )),
+            StatusLineItem::ContextWindowTokens => Some(format!(
+                "Ctx window {}",
+                Self::format_optional_tokens_wide(self.status_line_context_usage_values().limit)
+            )),
+            StatusLineItem::TokenUsageBar => Some(Self::format_usage_bar(
+                "Tok",
+                self.status_line_token_usage_values(),
+            )),
+            StatusLineItem::TokenUsagePercent => Some(Self::format_usage_percent(
+                "Tok",
+                self.status_line_token_usage_values(),
+            )),
+            StatusLineItem::TokenUsed => Some(format!(
+                "Tok used {}",
+                Self::format_optional_tokens_wide(self.status_line_token_usage_values().used)
+            )),
+            StatusLineItem::TokenLimit => Some(format!(
+                "Tok limit {}",
+                Self::format_optional_tokens_wide(self.status_line_token_usage_values().limit)
+            )),
+            StatusLineItem::UsageBars => Some(self.status_line_usage_bars()),
             StatusLineItem::SessionId => self.thread_id.map(|id| id.to_string()),
             StatusLineItem::FastMode => Some(
                 if matches!(self.current_service_tier(), Some(ServiceTier::Fast)) {
@@ -594,6 +648,15 @@ impl ChatWidget {
             StatusSurfacePreviewItem::UsedTokens => StatusLineItem::UsedTokens,
             StatusSurfacePreviewItem::TotalInputTokens => StatusLineItem::TotalInputTokens,
             StatusSurfacePreviewItem::TotalOutputTokens => StatusLineItem::TotalOutputTokens,
+            StatusSurfacePreviewItem::ContextUsageBar => StatusLineItem::ContextUsageBar,
+            StatusSurfacePreviewItem::ContextUsagePercent => StatusLineItem::ContextUsagePercent,
+            StatusSurfacePreviewItem::ContextUsedTokens => StatusLineItem::ContextUsedTokens,
+            StatusSurfacePreviewItem::ContextWindowTokens => StatusLineItem::ContextWindowTokens,
+            StatusSurfacePreviewItem::TokenUsageBar => StatusLineItem::TokenUsageBar,
+            StatusSurfacePreviewItem::TokenUsagePercent => StatusLineItem::TokenUsagePercent,
+            StatusSurfacePreviewItem::TokenUsed => StatusLineItem::TokenUsed,
+            StatusSurfacePreviewItem::TokenLimit => StatusLineItem::TokenLimit,
+            StatusSurfacePreviewItem::UsageBars => StatusLineItem::UsageBars,
             StatusSurfacePreviewItem::SessionId => StatusLineItem::SessionId,
             StatusSurfacePreviewItem::FastMode => StatusLineItem::FastMode,
             StatusSurfacePreviewItem::Model => StatusLineItem::ModelName,
@@ -793,6 +856,110 @@ impl ChatWidget {
         let mut truncated = head.graphemes(true).take(max_chars - 3).collect::<String>();
         truncated.push_str("...");
         truncated
+    }
+
+    fn status_line_context_usage_values(&self) -> UsageValues {
+        UsageValues {
+            used: self
+                .token_info
+                .as_ref()
+                .map(|info| info.total_token_usage.tokens_in_context_window()),
+            limit: self.status_line_context_window_size(),
+        }
+    }
+
+    fn status_line_token_usage_values(&self) -> UsageValues {
+        let goal_usage = self
+            .current_goal_status
+            .as_ref()
+            .filter(|state| state.is_active())
+            .map(GoalStatusState::token_usage);
+        UsageValues {
+            used: goal_usage.map(|(used, _limit)| used).or_else(|| {
+                let used = self.status_line_total_usage().blended_total();
+                (used > 0).then_some(used)
+            }),
+            limit: goal_usage.and_then(|(_used, limit)| limit),
+        }
+    }
+
+    fn status_line_usage_bars(&self) -> String {
+        let narrow = self
+            .last_rendered_width
+            .get()
+            .is_some_and(|width| width < USAGE_BARS_NARROW_WIDTH);
+        let context = self.status_line_context_usage_values();
+        let token = self.status_line_token_usage_values();
+        format!(
+            "{} | {}",
+            Self::format_usage_summary("Ctx", context, narrow),
+            Self::format_usage_summary("Tok", token, narrow)
+        )
+    }
+
+    fn format_usage_bar(label: &str, values: UsageValues) -> String {
+        let Some(percent) = values.percent() else {
+            return format!("{label} [{}] unknown", "-".repeat(USAGE_BAR_WIDTH as usize));
+        };
+        let filled = ((percent * USAGE_BAR_WIDTH) + 50) / 100;
+        let filled = filled.clamp(0, USAGE_BAR_WIDTH) as usize;
+        let empty = USAGE_BAR_WIDTH as usize - filled;
+        format!(
+            "{label} [{}{}] {percent}%",
+            "#".repeat(filled),
+            "-".repeat(empty)
+        )
+    }
+
+    fn format_usage_percent(label: &str, values: UsageValues) -> String {
+        match values.percent() {
+            Some(percent) => format!("{label} {percent}%"),
+            None => format!("{label} unknown"),
+        }
+    }
+
+    fn format_usage_summary(label: &str, values: UsageValues, narrow: bool) -> String {
+        let percent = match values.percent() {
+            Some(percent) => format!("{percent}%"),
+            None => "unknown".to_string(),
+        };
+        let used = if narrow {
+            Self::format_optional_tokens_narrow(values.used)
+        } else {
+            Self::format_optional_tokens_wide(values.used)
+        };
+        let limit = if narrow {
+            Self::format_optional_tokens_narrow(values.limit)
+        } else {
+            Self::format_optional_tokens_wide(values.limit)
+        };
+        if narrow {
+            format!("{label} {percent} {used}/{limit}")
+        } else {
+            format!("{label} {percent:>4} {used}/{limit}")
+        }
+    }
+
+    fn format_optional_tokens_wide(tokens: Option<i64>) -> String {
+        match tokens.filter(|tokens| *tokens >= 0) {
+            Some(tokens) => format_with_separators(tokens),
+            None => "unknown".to_string(),
+        }
+    }
+
+    fn format_optional_tokens_narrow(tokens: Option<i64>) -> String {
+        let Some(tokens) = tokens.filter(|tokens| *tokens >= 0) else {
+            return "unknown".to_string();
+        };
+        if tokens < 1_000 {
+            return tokens.to_string();
+        }
+        let scaled = tokens as f64 / 1_000.0;
+        if scaled < 10.0 && tokens % 1_000 != 0 {
+            format!("{scaled:.1}k")
+        } else {
+            format!("{}k", (scaled.round() as i64))
+        }
     }
 }
 

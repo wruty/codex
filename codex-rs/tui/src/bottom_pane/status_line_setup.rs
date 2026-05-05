@@ -13,6 +13,7 @@
 //! - Directory paths (current dir, project root)
 //! - Git information (branch name)
 //! - Context usage (remaining %, used %, window size)
+//! - Context and token usage bars
 //! - Usage limits (5-hour, weekly)
 //! - Session info (thread title, ID, tokens used)
 //! - Application version
@@ -105,6 +106,33 @@ pub(crate) enum StatusLineItem {
     /// Total output tokens generated.
     TotalOutputTokens,
 
+    /// Context usage as a compact progress bar.
+    ContextUsageBar,
+
+    /// Context usage percentage.
+    ContextUsagePercent,
+
+    /// Tokens currently used in the model context window.
+    ContextUsedTokens,
+
+    /// Model context window size in tokens.
+    ContextWindowTokens,
+
+    /// Token usage as a compact progress bar.
+    TokenUsageBar,
+
+    /// Token usage percentage.
+    TokenUsagePercent,
+
+    /// Token count used for token budget tracking.
+    TokenUsed,
+
+    /// Token usage limit, when available.
+    TokenLimit,
+
+    /// Compact context and token usage summary.
+    UsageBars,
+
     /// Full session UUID.
     SessionId,
 
@@ -147,6 +175,31 @@ impl StatusLineItem {
             StatusLineItem::UsedTokens => "Total tokens used in session (omitted when zero)",
             StatusLineItem::TotalInputTokens => "Total input tokens used in session",
             StatusLineItem::TotalOutputTokens => "Total output tokens used in session",
+            StatusLineItem::ContextUsageBar => {
+                "Context usage progress bar (renders unknown when unavailable)"
+            }
+            StatusLineItem::ContextUsagePercent => {
+                "Context usage percentage (renders unknown when unavailable)"
+            }
+            StatusLineItem::ContextUsedTokens => {
+                "Tokens currently used in the model context window"
+            }
+            StatusLineItem::ContextWindowTokens => {
+                "Model context window token count (renders unknown when unavailable)"
+            }
+            StatusLineItem::TokenUsageBar => {
+                "Token usage progress bar from the active goal token budget (renders unknown when unavailable)"
+            }
+            StatusLineItem::TokenUsagePercent => {
+                "Token usage percentage from the active goal token budget (renders unknown when unavailable)"
+            }
+            StatusLineItem::TokenUsed => "Token count used in the current session",
+            StatusLineItem::TokenLimit => {
+                "Active goal token budget limit (renders unknown when unavailable)"
+            }
+            StatusLineItem::UsageBars => {
+                "Compact context and token usage summary with wide and narrow formatting"
+            }
             StatusLineItem::SessionId => {
                 "Current session identifier (omitted until session starts)"
             }
@@ -175,6 +228,15 @@ impl StatusLineItem {
             StatusLineItem::UsedTokens => StatusSurfacePreviewItem::UsedTokens,
             StatusLineItem::TotalInputTokens => StatusSurfacePreviewItem::TotalInputTokens,
             StatusLineItem::TotalOutputTokens => StatusSurfacePreviewItem::TotalOutputTokens,
+            StatusLineItem::ContextUsageBar => StatusSurfacePreviewItem::ContextUsageBar,
+            StatusLineItem::ContextUsagePercent => StatusSurfacePreviewItem::ContextUsagePercent,
+            StatusLineItem::ContextUsedTokens => StatusSurfacePreviewItem::ContextUsedTokens,
+            StatusLineItem::ContextWindowTokens => StatusSurfacePreviewItem::ContextWindowTokens,
+            StatusLineItem::TokenUsageBar => StatusSurfacePreviewItem::TokenUsageBar,
+            StatusLineItem::TokenUsagePercent => StatusSurfacePreviewItem::TokenUsagePercent,
+            StatusLineItem::TokenUsed => StatusSurfacePreviewItem::TokenUsed,
+            StatusLineItem::TokenLimit => StatusSurfacePreviewItem::TokenLimit,
+            StatusLineItem::UsageBars => StatusSurfacePreviewItem::UsageBars,
             StatusLineItem::SessionId => StatusSurfacePreviewItem::SessionId,
             StatusLineItem::FastMode => StatusSurfacePreviewItem::FastMode,
             StatusLineItem::ThreadTitle => StatusSurfacePreviewItem::ThreadTitle,
@@ -418,6 +480,38 @@ mod tests {
         assert_eq!(
             items,
             Ok(vec![StatusLineItem::Status, StatusLineItem::TaskProgress,])
+        );
+    }
+
+    #[test]
+    fn parse_status_line_items_accepts_usage_bar_variants() {
+        let items = [
+            "context-usage-bar",
+            "context-usage-percent",
+            "context-used-tokens",
+            "context-window-tokens",
+            "token-usage-bar",
+            "token-usage-percent",
+            "token-used",
+            "token-limit",
+            "usage-bars",
+        ]
+        .into_iter()
+        .map(str::parse::<StatusLineItem>)
+        .collect::<Result<Vec<_>, _>>();
+        assert_eq!(
+            items,
+            Ok(vec![
+                StatusLineItem::ContextUsageBar,
+                StatusLineItem::ContextUsagePercent,
+                StatusLineItem::ContextUsedTokens,
+                StatusLineItem::ContextWindowTokens,
+                StatusLineItem::TokenUsageBar,
+                StatusLineItem::TokenUsagePercent,
+                StatusLineItem::TokenUsed,
+                StatusLineItem::TokenLimit,
+                StatusLineItem::UsageBars,
+            ])
         );
     }
 

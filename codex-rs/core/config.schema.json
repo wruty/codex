@@ -2563,7 +2563,7 @@
         },
         "status_line": {
           "default": null,
-          "description": "Ordered list of status line item identifiers.\n\nWhen set, the TUI renders the selected items as the status line. When unset, the TUI defaults to: `model-with-reasoning` and `current-dir`.",
+          "description": "Ordered list of status line item identifiers.\n\nWhen set, the TUI renders the selected items as the status line. When unset, the TUI defaults to: `model-with-reasoning` and `current-dir`.\n\nUsage-related identifiers include `context-usage-bar`, `context-usage-percent`, `context-used-tokens`, `context-window-tokens`, `token-usage-bar`, `token-usage-percent`, `token-used`, `token-limit`, and `usage-bars`. Token usage limits are shown only when an active thread goal exposes a token budget.",
           "items": {
             "type": "string"
           },

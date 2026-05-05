@@ -131,6 +131,180 @@ async fn token_usage_update_uses_runtime_context_window() {
         "expected /status to avoid raw config context window, got: {context_line}"
     );
 }
+
+#[tokio::test]
+async fn status_line_context_usage_bar_displays_normal_progress() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec!["context-usage-bar".to_string()]);
+
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 160_000, /*context_window*/ 258_400,
+        )),
+    );
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx [######----] 62%".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_token_usage_bar_displays_normal_progress() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec!["token-usage-bar".to_string()]);
+    set_goal_usage(
+        &mut chat,
+        /*tokens_used*/ 8_200,
+        /*token_budget*/ Some(20_000),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Tok [####------] 41%".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_usage_bars_renders_context_and_token_together() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec!["usage-bars".to_string()]);
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 160_000, /*context_window*/ 258_400,
+        )),
+    );
+    set_goal_usage(
+        &mut chat,
+        /*tokens_used*/ 8_200,
+        /*token_budget*/ Some(20_000),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx  62% 160,000/258,400 | Tok  41% 8,200/20,000".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_context_usage_bar_renders_unknown_when_values_missing() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.model_context_window = None;
+    chat.config.tui_status_line = Some(vec!["context-usage-bar".to_string()]);
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx [----------] unknown".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_token_usage_bar_renders_unknown_when_limit_missing() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec!["token-usage-bar".to_string()]);
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 8_200, /*context_window*/ 258_400,
+        )),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Tok [----------] unknown".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_usage_bars_handles_zero_or_invalid_maximum_values() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec![
+        "context-usage-bar".to_string(),
+        "token-usage-bar".to_string(),
+    ]);
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 12_000, /*context_window*/ 0,
+        )),
+    );
+    set_goal_usage(
+        &mut chat,
+        /*tokens_used*/ 1_000,
+        /*token_budget*/ Some(0),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx [----------] unknown · Tok [----------] unknown".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_usage_bars_uses_narrow_terminal_formatting() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec!["usage-bars".to_string()]);
+    chat.on_terminal_resize(/*width*/ 60);
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 160_000, /*context_window*/ 258_400,
+        )),
+    );
+    set_goal_usage(
+        &mut chat,
+        /*tokens_used*/ 8_200,
+        /*token_budget*/ Some(20_000),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx 62% 160k/258k | Tok 41% 8.2k/20k".to_string())
+    );
+}
+
+#[tokio::test]
+async fn status_line_usage_bars_clamps_high_usage_thresholds() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.config.tui_status_line = Some(vec![
+        "context-usage-percent".to_string(),
+        "token-usage-percent".to_string(),
+    ]);
+    handle_token_count(
+        &mut chat,
+        Some(make_token_info(
+            /*total_tokens*/ 300_000, /*context_window*/ 258_400,
+        )),
+    );
+    set_goal_usage(
+        &mut chat,
+        /*tokens_used*/ 25_000,
+        /*token_budget*/ Some(20_000),
+    );
+
+    chat.refresh_status_line();
+
+    assert_eq!(
+        status_line_text(&chat),
+        Some("Ctx 100% · Tok 100%".to_string())
+    );
+}
+
 #[tokio::test]
 async fn helpers_are_available_and_do_not_panic() {
     let (tx_raw, _rx) = unbounded_channel::<AppEvent>();
@@ -1856,6 +2030,30 @@ fn goal_status_indicator_line_formats_goal_text() {
             .collect::<String>();
         assert_eq!(expected, actual);
     }
+}
+
+fn set_goal_usage(chat: &mut ChatWidget, tokens_used: i64, token_budget: Option<i64>) {
+    chat.set_feature_enabled(Feature::Goals, /*enabled*/ true);
+    let thread_id = chat
+        .thread_id
+        .map(|id| id.to_string())
+        .unwrap_or_else(|| "thread".to_string());
+    let mut goal = test_thread_goal(
+        codex_app_server_protocol::ThreadGoalStatus::Active,
+        token_budget,
+        tokens_used,
+    );
+    goal.thread_id = thread_id.clone();
+    chat.handle_server_notification(
+        ServerNotification::ThreadGoalUpdated(
+            codex_app_server_protocol::ThreadGoalUpdatedNotification {
+                thread_id,
+                turn_id: None,
+                goal,
+            },
+        ),
+        /*replay_kind*/ None,
+    );
 }
 
 fn test_thread_goal(
