@@ -182,6 +182,8 @@ impl SessionConfiguration {
             next_configuration.model_reasoning_summary = Some(summary);
         }
         if let Some(service_tier) = updates.service_tier.clone() {
+            // TODO(aibrahim): Remove once v2 clients no longer send the legacy
+            // "fast" service tier value.
             next_configuration.service_tier = service_tier.map(|service_tier| {
                 ServiceTier::from_request_value(&service_tier)
                     .map_or(service_tier, |service_tier| {
