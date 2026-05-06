@@ -1,5 +1,6 @@
 use super::*;
 use crate::goals::GoalRuntimeState;
+use codex_protocol::config_types::ServiceTier;
 use codex_protocol::permissions::FileSystemPath;
 use codex_protocol::permissions::FileSystemSpecialPath;
 use codex_protocol::protocol::ThreadSource;
@@ -181,7 +182,12 @@ impl SessionConfiguration {
             next_configuration.model_reasoning_summary = Some(summary);
         }
         if let Some(service_tier) = updates.service_tier.clone() {
-            next_configuration.service_tier = service_tier;
+            next_configuration.service_tier = service_tier.map(|service_tier| {
+                ServiceTier::from_request_value(&service_tier)
+                    .map_or(service_tier, |service_tier| {
+                        service_tier.request_value().to_string()
+                    })
+            });
         }
         if let Some(personality) = updates.personality {
             next_configuration.personality = Some(personality);
