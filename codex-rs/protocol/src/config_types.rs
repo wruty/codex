@@ -365,7 +365,7 @@ impl ServiceTier {
 
     pub fn from_request_value(value: &str) -> Option<Self> {
         match value {
-            "priority" => Some(Self::Fast),
+            "fast" | "priority" => Some(Self::Fast),
             "flex" => Some(Self::Flex),
             _ => None,
         }
